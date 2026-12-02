@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { backendBase, backendHeaders } from '@/lib/backend';
 import { BLOB_UPLOAD_ERROR_MESSAGE, blobPathnameFromUrl, PART_LINK_TTL_MS } from '@/lib/blob';
+import { GUEST_FORBIDDEN } from '@/lib/roles';
 import { isIdList } from '@/lib/uploads';
 
 export const runtime = 'nodejs';
@@ -31,6 +32,10 @@ export async function POST(request: NextRequest) {
   const session = await auth();
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  // Uploading is the owner's alone (see lib/roles.ts).
+  if (session.user?.role !== 'owner') {
+    return NextResponse.json({ error: GUEST_FORBIDDEN }, { status: 403 });
   }
 
   const action = request.nextUrl.searchParams.get('action');

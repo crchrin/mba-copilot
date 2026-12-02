@@ -1,6 +1,7 @@
 import NextAuth from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { authConfig } from './auth.config';
+import { roleForPassword } from '@/lib/roles';
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -21,15 +22,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           // Auth.js report a server error, which the sign-in page words differently.
           throw new Error('AUTH_PASSWORD is not set');
         }
-        if (!credentials?.password || credentials.password !== expected) {
+        // The site password signs in the owner; the optional guest password, a guest who
+        // can ask questions but not change documents (see lib/roles.ts).
+        const role = roleForPassword(credentials?.password);
+        if (!role) {
           return null;
         }
 
-        // Password is correct, return authenticated user
-        return {
-          id: 'user',
-          email: 'user@mba-copilot',
-        };
+        return role === 'owner'
+          ? { id: 'user', email: 'user@mba-copilot', role }
+          : { id: 'guest', email: 'guest@mba-copilot', role };
       },
     }),
   ],

@@ -13,6 +13,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { useSession } from 'next-auth/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDropzone, type DropEvent } from 'react-dropzone';
 import ReactMarkdown from 'react-markdown';
@@ -117,6 +118,10 @@ function writeStoredList(key: string, list: string[]): void {
 }
 
 export default function Home() {
+  // A guest (signed in with the guest password) can ask questions but not change
+  // documents. The server enforces that; this only hides the controls (lib/roles.ts).
+  const { data: session } = useSession();
+  const isGuest = session?.user?.role === 'guest';
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -579,7 +584,7 @@ export default function Home() {
 
   // Uploads also wait for the document list to load: each one replaces the documents the
   // list shows at its path, so without the list it would add a duplicate instead.
-  const uploadsOff = isUploading || treeWork !== null || !documentsLoaded;
+  const uploadsOff = isGuest || isUploading || treeWork !== null || !documentsLoaded;
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -766,6 +771,13 @@ export default function Home() {
               </button>
             </div>
 
+            {isGuest ? (
+              <p className="text-sm text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3">
+                You&apos;re signed in as a guest. Ask questions about these documents; only the
+                owner can add, move or delete them.
+              </p>
+            ) : (
+            <>
             {/* Upload Area */}
             <div
               {...getRootProps()}
@@ -798,6 +810,8 @@ export default function Home() {
               <FolderUp className="w-4 h-4" />
               Upload Folder
             </button>
+            </>
+            )}
 
             {uploadStatus && (
               <p
@@ -834,6 +848,7 @@ export default function Home() {
               folders={folders}
               onFoldersChange={changeFolders}
               onMove={moveDocuments}
+              readOnly={isGuest}
               working={treeWork ?? (isUploading ? 'Uploading…' : null)}
               onWorkingChange={changeTreeWork}
             />

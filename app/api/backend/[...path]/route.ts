@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { backendBase, backendHeaders } from '@/lib/backend';
+import { GUEST_FORBIDDEN, mayCallBackend } from '@/lib/roles';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -24,6 +25,10 @@ async function forward(
   const session = await auth();
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  // Guests may only ask questions; uploads, moves and deletes are the owner's.
+  if (!mayCallBackend(session.user?.role, method, path)) {
+    return NextResponse.json({ error: GUEST_FORBIDDEN }, { status: 403 });
   }
 
   const search = method === 'GET' ? new URL(request.url).search : '';

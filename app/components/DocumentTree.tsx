@@ -43,6 +43,8 @@ interface DocumentTreeProps {
   onFoldersChange: (update: (folders: string[]) => string[]) => void;
   /** Saves path changes; resolves to the moves that were saved, and a message unless all were. */
   onMove: (moves: DocMove[]) => Promise<MoveOutcome>;
+  /** For guests: documents can be ticked, but not moved, renamed or deleted. */
+  readOnly?: boolean;
   /**
    * The change in progress in the sidebar ("Moving…", "Uploading…"), or null. While one
    * runs no other may start, so an upload never replaces a document that's moving.
@@ -179,6 +181,7 @@ export default function DocumentTree({
   folders,
   onFoldersChange,
   onMove,
+  readOnly = false,
   working,
   onWorkingChange,
 }: DocumentTreeProps) {
@@ -414,7 +417,7 @@ export default function DocumentTree({
       return (
         <div
           key={`file:${doc.id}`}
-          draggable={!busy}
+          draggable={!busy && !readOnly}
           onDragStart={(e) => startDrag(e, { kind: 'document', id: doc.id })}
           onDragEnd={endDrag}
           className={`flex items-center gap-2.5 px-3 py-2.5 hover:bg-columbia-50 group transition-colors ${
@@ -446,14 +449,16 @@ export default function DocumentTree({
               {doc.chunks} chunk{doc.chunks !== 1 ? 's' : ''} • {doc.filename}
             </p>
           </div>
-          <button
-            onClick={() => void deleteDocument(doc.id)}
-            disabled={busy}
-            className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-50 rounded transition-all"
-            title="Delete document"
-          >
-            <Trash2 className="w-4 h-4 text-red-500 hover:text-red-600" />
-          </button>
+          {!readOnly && (
+            <button
+              onClick={() => void deleteDocument(doc.id)}
+              disabled={busy}
+              className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-50 rounded transition-all"
+              title="Delete document"
+            >
+              <Trash2 className="w-4 h-4 text-red-500 hover:text-red-600" />
+            </button>
+          )}
         </div>
       );
     }
@@ -470,7 +475,7 @@ export default function DocumentTree({
       return (
         <div key={`folder:${node.path}`}>
           <div
-            draggable={!busy && !isRenaming}
+            draggable={!busy && !isRenaming && !readOnly}
             onDragStart={(e) => startDrag(e, { kind: 'folder', path: node.path })}
             onDragEnd={endDrag}
             onDragEnter={(e) => dragEnter(e, node.path)}
@@ -516,6 +521,8 @@ export default function DocumentTree({
             </div>
             {!isRenaming && (
               <>
+                {!readOnly && (
+                <>
                 <button
                   onClick={() => startCreate(node.path)}
                   disabled={busy}
@@ -535,6 +542,8 @@ export default function DocumentTree({
                 >
                   <Pencil className="w-4 h-4 text-columbia-600" />
                 </button>
+                </>
+                )}
                 {folderDocIds.length > 0 && (
                   <div
                     className={`w-5 h-5 rounded border-2 flex items-center justify-center cursor-pointer transition-all opacity-0 group-hover:opacity-100 ${
@@ -552,14 +561,16 @@ export default function DocumentTree({
                     )}
                   </div>
                 )}
-                <button
-                  onClick={() => deleteFolder(node)}
-                  disabled={busy}
-                  className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-50 rounded transition-all"
-                  title="Delete folder"
-                >
-                  <Trash2 className="w-4 h-4 text-red-500 hover:text-red-600" />
-                </button>
+                {!readOnly && (
+                  <button
+                    onClick={() => deleteFolder(node)}
+                    disabled={busy}
+                    className="opacity-0 group-hover:opacity-100 p-1.5 hover:bg-red-50 rounded transition-all"
+                    title="Delete folder"
+                  >
+                    <Trash2 className="w-4 h-4 text-red-500 hover:text-red-600" />
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -604,8 +615,9 @@ export default function DocumentTree({
         ) : (
           <>
             <span className="text-xs text-slate-500">
-              {isEmpty ? 'Your documents' : 'Drag to move documents and folders'}
+              {isEmpty ? 'Your documents' : readOnly ? 'Documents' : 'Drag to move documents and folders'}
             </span>
+            {!readOnly && (
             <button
               onClick={() => startCreate(TOP_LEVEL)}
               disabled={busy}
@@ -615,6 +627,7 @@ export default function DocumentTree({
               <FolderPlus className="w-4 h-4" />
               New folder
             </button>
+            )}
           </>
         )}
       </div>
