@@ -1,0 +1,112 @@
+/*
+ * Dark theme.
+ *
+ * Active while <html> has the "dark" class (set in app/layout.tsx). Instead of adding dark:
+ * variants to every component, this file remaps the handful of Tailwind color classes the UI
+ * uses, so the components stay identical to the course version and "Sync fork" stays easy.
+ * Every rule is prefixed with .dark, which makes it more specific than the class it overrides.
+ * To go back to the light theme, remove className="dark" from <html> in app/layout.tsx.
+ *
+ * If you add a new color class to a component, add its dark version here too.
+ */
+
+.dark {
+  color-scheme: dark; /* dark native form controls, scrollbars and dropdowns */
+  --background: #0b1120;
+  --foreground: #e2e8f0;
+}
+
+/* ---------- Surfaces ---------- */
+
+.dark .bg-white { background-color: #121a2b; }
+.dark .bg-white\/50 { background-color: rgb(18 26 43 / 0.5); }
+.dark .bg-slate-50 { background-color: #0b1120; }
+.dark .bg-slate-100 { background-color: #1c2638; }
+.dark .bg-slate-200 { background-color: #253047; }
+.dark .bg-slate-300 { background-color: #334155; }
+.dark .bg-slate-400 { background-color: #64748b; }
+
+.dark .hover\:bg-slate-50:hover { background-color: #182235; }
+.dark .hover\:bg-slate-100:hover { background-color: #1c2638; }
+.dark .hover\:bg-slate-200:hover { background-color: #253047; }
+
+.dark .from-slate-50 {
+  --tw-gradient-from: #162033 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(22 32 51 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+.dark .to-slate-100 { --tw-gradient-to: #1a2438 var(--tw-gradient-to-position); }
+
+/* Brand-blue tints (selected items, hover highlights, badges) */
+.dark .bg-columbia-50 { background-color: rgb(12 135 242 / 0.12); }
+.dark .bg-columbia-100 { background-color: rgb(12 135 242 / 0.2); }
+.dark .hover\:bg-columbia-50:hover { background-color: rgb(12 135 242 / 0.12); }
+.dark .hover\:bg-columbia-100:hover { background-color: rgb(12 135 242 / 0.2); }
+/* Re-assert solid blue hovers so they still win over the remapped bases above */
+.dark .hover\:bg-columbia-400:hover { background-color: #36a5ff; }
+.dark .hover\:bg-columbia-500:hover { background-color: #0c87f2; }
+.dark .hover\:bg-columbia-700:hover { background-color: #0058a7; }
+.dark .bg-blue-50\/50 { background-color: rgb(59 130 246 / 0.1); }
+
+/* Status tints */
+.dark .bg-red-50 { background-color: rgb(239 68 68 / 0.12); }
+.dark .bg-red-100 { background-color: rgb(239 68 68 / 0.2); }
+.dark .hover\:bg-red-50:hover { background-color: rgb(239 68 68 / 0.15); }
+.dark .bg-amber-50 { background-color: rgb(245 158 11 / 0.12); }
+
+/* ---------- Text ---------- */
+
+.dark .text-slate-800 { color: #f1f5f9; }
+.dark .text-slate-700 { color: #e2e8f0; }
+.dark .text-slate-600 { color: #cbd5e1; }
+.dark .text-slate-500 { color: #94a3b8; }
+.dark .text-slate-400 { color: #7c8aa0; }
+
+.dark .text-columbia-500 { color: #36a5ff; }
+.dark .text-columbia-600 { color: #7cc4ff; }
+.dark .text-columbia-700 { color: #9fd3ff; }
+.dark .text-columbia-800 { color: #b9dfff; }
+.dark .hover\:text-columbia-600:hover { color: #7cc4ff; }
+.dark .hover\:text-columbia-800:hover { color: #b9dfff; }
+
+.dark .text-red-600 { color: #f87171; }
+.dark .text-red-700 { color: #fca5a5; }
+.dark .hover\:text-red-600:hover { color: #f87171; }
+.dark .text-amber-600 { color: #fbbf24; }
+.dark .text-amber-700 { color: #fcd34d; }
+.dark .text-amber-800 { color: #fde68a; }
+.dark .text-amber-900 { color: #fef3c7; }
+.dark .text-yellow-600 { color: #facc15; }
+.dark .text-green-600 { color: #4ade80; }
+
+/* ---------- Borders ---------- */
+
+.dark .border-slate-100 { border-color: #1c2638; }
+.dark .border-slate-200 { border-color: #263248; }
+.dark .border-slate-300 { border-color: #334155; }
+.dark .border-slate-400 { border-color: #475569; }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #1c2638; }
+.dark .border-columbia-300 { border-color: rgb(54 165 255 / 0.45); }
+.dark .border-red-200 { border-color: rgb(239 68 68 / 0.35); }
+.dark .border-amber-200 { border-color: rgb(245 158 11 / 0.35); }
+.dark .border-amber-300 { border-color: rgb(245 158 11 / 0.5); }
+
+/* ---------- Shadows: soften the light-theme glow on dark surfaces ---------- */
+
+.dark .shadow-sm,
+.dark .shadow-lg,
+.dark .shadow-xl {
+  --tw-shadow-color: rgb(0 0 0 / 0.5);
+  --tw-shadow: var(--tw-shadow-colored);
+}
+
+/* ---------- Classes applied in globals.css ---------- */
+
+.dark ::-webkit-scrollbar-thumb { background-color: #334155; }
+.dark ::-webkit-scrollbar-thumb:hover { background-color: #475569; }
+
+.dark .markdown-content code { background-color: #1c2638; }
+.dark .markdown-content pre { background-color: #070b14; border: 1px solid #1c2638; }
+.dark .markdown-content pre code { background-color: transparent; }
+.dark .markdown-content blockquote { border-color: #334155; color: #94a3b8; }
+.dark .markdown-content a { color: #7cc4ff; }
