@@ -12,6 +12,8 @@ export interface Source {
   score: number;
   filename: string;
   document_id: string;
+  page_start?: number; // PDF pages the passage spans (PDFs uploaded since pages were kept)
+  page_end?: number;
 }
 
 export interface Document {
@@ -44,6 +46,8 @@ export interface UploadResponse {
 export interface ExtractedChunk {
   text: string;
   chunk_index: number;
+  page_start?: number; // PDFs only
+  page_end?: number;
 }
 
 /** Phase 1 of batched ingestion: parsed chunks the browser embeds in batches. */
@@ -88,7 +92,7 @@ student has uploaded, and you help them think, not just recall.
 
 When you answer:
 1. For every claim drawn from the excerpts, name its document right after it, like this:
-   (Source: filename).
+   (Source: filename). When the excerpt gives a page, include it: (Source: filename, p. 4).
 2. If the excerpts don't answer the question, say so first, in one sentence (for example,
    "Your documents don't cover this."). Then, if general business knowledge helps, give it
    and label it clearly as "General knowledge, not from your documents."

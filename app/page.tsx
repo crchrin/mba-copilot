@@ -31,6 +31,7 @@ import type {
   UploadResponse,
 } from './types';
 import { DEFAULT_SETTINGS } from './types';
+import { pageLabel } from '@/lib/pages';
 import { summarizeUploads } from '@/lib/upload-summary';
 import {
   DESELECTED_KEY,
@@ -993,6 +994,11 @@ export default function Home() {
                                       <span className="font-semibold text-slate-800 text-xs">
                                         {source.filename}
                                       </span>
+                                      {pageLabel(source.page_start, source.page_end) && (
+                                        <span className="text-xs font-medium text-slate-500 whitespace-nowrap">
+                                          {pageLabel(source.page_start, source.page_end)}
+                                        </span>
+                                      )}
                                     </div>
                                     <span className="text-xs font-bold text-columbia-600 bg-columbia-100 px-2 py-0.5 rounded-full">
                                       {Math.round(source.score * 100)}%

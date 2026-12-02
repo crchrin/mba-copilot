@@ -15,7 +15,9 @@ import random
 import re
 import string
 import time
+from bisect import bisect_right
 from datetime import datetime, timezone
+from itertools import accumulate
 from typing import TYPE_CHECKING, Annotated, Any, cast
 from urllib.parse import urlparse
 
@@ -231,19 +233,86 @@ def chunk_by_tokens(
 # =============================================================================
 
 
-def _extract_pdf_text_best_fidelity(content: bytes) -> str:
-    """Extract text from PDF with best fidelity using block coordinates.
+def chunk_pages_by_tokens(
+    pages: Sequence[tuple[int, str]],
+    chunk_tokens: int,
+    overlap_tokens: int,
+    model: str | None = None,
+) -> list[dict[str, Any]]:
+    """Chunk numbered pages like ``chunk_by_tokens``, and say which pages each chunk spans.
+
+    The pages are joined with blank lines, so the chunk texts are exactly those
+    ``chunk_by_tokens`` gives for the joined text. Each chunk is a dict with ``text``,
+    ``page_start`` and ``page_end`` (the page numbers given, inclusive). A token's bytes
+    locate it in the joined text, and so on its page.
+    """
+    if overlap_tokens >= chunk_tokens:
+        raise ValueError("overlap_tokens must be < chunk_tokens")
+
+    numbered = [(number, text.replace("\r\n", "\n").strip()) for number, text in pages]
+    numbered = [(number, text) for number, text in numbered if text]
+    if not numbered:
+        return []
+
+    text = "\n\n".join(t for _, t in numbered)
+    data = text.encode("utf-8")
+    page_starts: list[int] = []  # byte offset where each page begins in ``data``
+    offset = 0
+    for _, page_text in numbered:
+        page_starts.append(offset)
+        offset += len(page_text.encode("utf-8")) + 2  # the "\n\n" separator
+
+    encoding_model = model or config.EMBEDDING_MODEL
+    try:
+        enc = tiktoken.encoding_for_model(encoding_model)
+    except KeyError:
+        enc = tiktoken.get_encoding("cl100k_base")
+    tokens = enc.encode(text)
+    # token_ends[i] is the byte offset just past token i: tokens' bytes concatenate to ``data``.
+    token_ends = list(accumulate(len(enc.decode_single_token_bytes(t)) for t in tokens))
+
+    def span(byte_start: int, byte_end: int) -> dict[str, int]:
+        """The first and last page of the text between these offsets, ignoring edge spaces."""
+        raw = data[byte_start:byte_end]
+        if raw.strip():
+            byte_start += len(raw) - len(raw.lstrip())
+            byte_end -= len(raw) - len(raw.rstrip())
+        first = bisect_right(page_starts, byte_start) - 1
+        last = bisect_right(page_starts, max(byte_start, byte_end - 1)) - 1
+        return {"page_start": numbered[first][0], "page_end": numbered[last][0]}
+
+    if len(tokens) <= chunk_tokens:
+        return [{"text": text, **span(0, len(data))}]
+
+    chunks: list[dict[str, Any]] = []
+    start = 0
+    while start < len(tokens):
+        end = min(start + chunk_tokens, len(tokens))
+        chunk_text = enc.decode(tokens[start:end]).strip()
+        if chunk_text:
+            byte_start = token_ends[start - 1] if start > 0 else 0
+            chunks.append({"text": chunk_text, **span(byte_start, token_ends[end - 1])})
+        if end >= len(tokens):
+            break
+        start = max(0, end - overlap_tokens)
+
+    return chunks
+
+
+def _extract_pdf_pages(content: bytes) -> list[tuple[int, str]]:
+    """Extract each PDF page's text, with its page number (1 = the file's first page).
 
     - get_text("blocks") -> includes bounding boxes
     - sort blocks by y then x with a small y tolerance to keep lines aligned
-    - preserve page boundaries
+    - pages with no text are left out; the others keep their real page numbers
     """
     doc = fitz.open(stream=content, filetype="pdf")
     try:
-        pages_out: list[str] = []
+        pages_out: list[tuple[int, str]] = []
         y_tol = 3.0  # points
 
-        for page in doc:
+        # PyMuPDF's stubs don't declare Document iterable; iterating yields its pages.
+        for page_number, page in enumerate(cast("Any", doc), start=1):
             blocks: Any = page.get_text("blocks")
             clean_blocks: list[Any] = []
 
@@ -260,9 +329,9 @@ def _extract_pdf_text_best_fidelity(content: bytes) -> str:
 
             page_text = "\n".join(str(b[4]).rstrip() for b in clean_blocks).strip()
             if page_text:
-                pages_out.append(page_text)
+                pages_out.append((page_number, page_text))
 
-        return "\n\n".join(pages_out).strip()
+        return pages_out
     finally:
         doc.close()
 
@@ -393,7 +462,13 @@ def extract_structured_chunks(file: UploadFile) -> list[dict[str, Any]]:
 
         text = content.decode("utf-8-sig", errors="replace")
     elif filename.endswith(".pdf"):
-        text = _extract_pdf_text_best_fidelity(content)
+        # PDFs keep their page numbers, shown under Sources Used.
+        page_chunks = chunk_pages_by_tokens(
+            _extract_pdf_pages(content),
+            chunk_tokens=config.CHUNK_TOKENS_DOCS,
+            overlap_tokens=config.CHUNK_OVERLAP_TOKENS_DOCS,
+        )
+        return [{**chunk, "chunk_index": i} for i, chunk in enumerate(page_chunks)]
     elif filename.endswith(".docx"):
         text = _extract_docx_text(content)
     elif filename.endswith((".txt", ".md")):
@@ -630,6 +705,31 @@ def list_documents() -> list[dict[str, Any]]:
     return documents
 
 
+def page_fields(values: dict[str, Any] | None) -> dict[str, int]:
+    """The ``page_start`` and ``page_end`` in ``values``, as ints; empty unless both are valid.
+
+    Chunks of PDFs carry them; other files' chunks, and documents uploaded before page
+    numbers were kept, don't. Pinecone hands numbers back as floats, hence the conversion.
+    """
+    pages: dict[str, int] = {}
+    for key in ("page_start", "page_end"):
+        value = (values or {}).get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 1:
+            return {}
+        pages[key] = int(value)
+    return pages if pages["page_start"] <= pages["page_end"] else {}
+
+
+def page_label(values: dict[str, Any] | None) -> str:
+    """Label a chunk's pages, like "p. 4" or "pp. 4-5"; empty when it has none (page_fields)."""
+    pages = page_fields(values)
+    if not pages:
+        return ""
+    if pages["page_start"] == pages["page_end"]:
+        return f"p. {pages['page_start']}"
+    return f"pp. {pages['page_start']}-{pages['page_end']}"
+
+
 # =============================================================================
 # RAG Pipeline
 # =============================================================================
@@ -643,7 +743,7 @@ student has uploaded, and you help them think, not just recall.
 
 When you answer:
 1. For every claim drawn from the excerpts, name its document right after it, like this:
-   (Source: filename).
+   (Source: filename). When the excerpt gives a page, include it: (Source: filename, p. 4).
 2. If the excerpts don't answer the question, say so first, in one sentence (for example,
    "Your documents don't cover this."). Then, if general business knowledge helps, give it
    and label it clearly as "General knowledge, not from your documents."
@@ -685,6 +785,13 @@ def _defused(text: str) -> str:
     return _EXCERPTS_TAG.sub("[excerpts tag]", text)
 
 
+def _source_label(excerpt: dict[str, Any]) -> str:
+    """An excerpt's file name, then its pages when it has them: "Case.pdf, p. 4"."""
+    pages = page_label(excerpt.get("metadata"))
+    label = f"{excerpt['filename']}, {pages}" if pages else excerpt["filename"]
+    return _defused(label)
+
+
 def build_messages(
     question: str,
     excerpts: list[dict[str, Any]],
@@ -722,7 +829,7 @@ def build_messages(
                 " closest matches, and may not answer the question."
             )
         passages = "\n\n---\n\n".join(
-            f"[Source: {_defused(c['filename'])}]\n{_defused(c['text'])}" for c in excerpts
+            f"[Source: {_source_label(c)}]\n{_defused(c['text'])}" for c in excerpts
         )
         context = f"{note}\n\n<excerpts>\n{passages}\n</excerpts>"
     elif nothing_selected:
@@ -861,6 +968,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
                 "filename": c["filename"],
                 "document_id": c["document_id"],
                 "metadata": c.get("metadata", {}),
+                **page_fields(c.get("metadata")),
             }
             for c in context_chunks
         ]
@@ -1021,6 +1129,7 @@ async def _embed_and_store(
                     "total_chunks": total_chunks,
                     "uploaded_at": uploaded_at,
                     "is_first_chunk": index == 0,
+                    **page_fields(structured_chunk),
                 },
             }
         )
